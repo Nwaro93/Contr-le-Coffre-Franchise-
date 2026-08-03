@@ -1,4 +1,4 @@
-import type { AuditPayload, AuditRecord, UserSession } from "./types";
+import type { AuditPayload, AuditRecord, CreateUserPayload, UserRecord, UserSession } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
@@ -45,4 +45,22 @@ export function saveAudit(audit: AuditPayload) {
 
 export function deleteAudit(id: string) {
   return request<{ ok: boolean }>(`/api/audits/${id}`, { method: "DELETE" });
+}
+
+export function listUsers() {
+  return request<{ users: UserRecord[] }>("/api/users");
+}
+
+export function createUser(user: CreateUserPayload) {
+  return request<{ user: UserRecord }>("/api/users", {
+    method: "POST",
+    body: JSON.stringify(user),
+  });
+}
+
+export function updateUser(id: string, updates: { active?: boolean }) {
+  return request<{ user: UserRecord }>(`/api/users/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(updates),
+  });
 }

@@ -1,4 +1,4 @@
-import type { AuditPayload, AuditRecord, UserSession } from "../src/types";
+import type { AuditPayload, AuditRecord, UserRecord, UserSession } from "../src/types";
 
 type Env = {
   ASSETS: Fetcher;
@@ -22,6 +22,10 @@ function json(data: unknown, init: ResponseInit = {}) {
 
 function unauthorized(message = "Authentification requise") {
   return json({ error: message }, { status: 401 });
+}
+
+function forbidden(message = "Action reservee aux administrateurs") {
+  return json({ error: message }, { status: 403 });
 }
 
 async function sha256Hex(value: string) {
@@ -71,7 +75,12 @@ function encodeSessionPayload(session: UserSession) {
 function decodeSessionPayload(payload: string): UserSession | null {
   try {
     const decoded = JSON.parse(atob(payload));
-    if (typeof decoded.email !== "string" || decoded.role !== "admin") return null;
+    if (
+      typeof decoded.email !== "string" ||
+      (decoded.role !== "admin" && decoded.role !== "user")
+    ) {
+      return null;
+    }
     return decoded;
   } catch {
     return null;
@@ -101,10 +110,33 @@ function clearSessionCookie() {
   return `${SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
 }
 
-async function requireSession(request: Request, env: Env) {
-  const session = await readSession(request, env);
-  if (!session) throw new Response(JSON.stringify({ error: "Authentification requise" }), { status: 401 });
-  return session;
+function normalizeEmail(email: string) {
+  return email.trim().toLowerCase();
+}
+
+function userFromRow(row: Record<string, unknown>): UserRecord {
+  return {
+    id: String(row.id),
+    email: String(row.email),
+    role: row.role === "admin" ? "admin" : "user",
+    active: Number(row.active) === 1,
+    createdAt: String(row.created_at),
+    createdBy: String(row.created_by),
+    source: "d1",
+  };
+}
+
+function secretAdminRecord(env: Env): UserRecord | null {
+  if (!env.ADMIN_EMAIL) return null;
+  return {
+    id: "secret-admin",
+    email: normalizeEmail(env.ADMIN_EMAIL),
+    role: "admin",
+    active: true,
+    createdAt: "configuration",
+    createdBy: "Cloudflare Secret",
+    source: "secret",
+  };
 }
 
 async function handleSession(request: Request, env: Env) {
@@ -130,30 +162,57 @@ async function handleSession(request: Request, env: Env) {
   const body = (await request.json().catch(() => null)) as
     | { email?: string; password?: string }
     | null;
-  const email = body?.email?.trim().toLowerCase() ?? "";
+  const email = normalizeEmail(body?.email ?? "");
   const password = body?.password ?? "";
 
   if (!env.ADMIN_EMAIL || !env.ADMIN_PASSWORD_HASH || !env.SESSION_SECRET) {
     return json({ error: "Secrets admin manquants" }, { status: 500 });
   }
 
-  const emailOk = timingSafeEqual(email, env.ADMIN_EMAIL.trim().toLowerCase());
   const passwordHash = await sha256Hex(password);
-  const passwordOk = timingSafeEqual(passwordHash, env.ADMIN_PASSWORD_HASH);
+  const secretEmailOk = timingSafeEqual(email, normalizeEmail(env.ADMIN_EMAIL));
+  const secretPasswordOk = timingSafeEqual(passwordHash, env.ADMIN_PASSWORD_HASH);
 
-  if (!emailOk || !passwordOk) {
-    return unauthorized("Email ou mot de passe incorrect");
+  if (secretEmailOk && secretPasswordOk) {
+    const session: UserSession = { email, role: "admin" };
+    return json(
+      { session },
+      {
+        headers: {
+          "Set-Cookie": await createSessionCookie(env, session),
+        },
+      },
+    );
   }
 
-  const session: UserSession = { email, role: "admin" };
-  return json(
-    { session },
-    {
-      headers: {
-        "Set-Cookie": await createSessionCookie(env, session),
-      },
-    },
-  );
+  try {
+    const user = await env.DB.prepare(
+      "SELECT * FROM users WHERE email = ? AND active = 1 LIMIT 1",
+    )
+      .bind(email)
+      .first<Record<string, unknown>>();
+
+    if (user && timingSafeEqual(passwordHash, String(user.password_hash))) {
+      const session: UserSession = {
+        email: String(user.email),
+        role: user.role === "admin" ? "admin" : "user",
+      };
+      return json(
+        { session },
+        {
+          headers: {
+            "Set-Cookie": await createSessionCookie(env, session),
+          },
+        },
+      );
+    }
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.includes("no such table")) {
+      throw error;
+    }
+  }
+
+  return unauthorized("Email ou mot de passe incorrect");
 }
 
 function recordFromRow(row: Record<string, unknown>): AuditRecord {
@@ -167,7 +226,8 @@ function recordFromRow(row: Record<string, unknown>): AuditRecord {
 }
 
 async function handleAudits(request: Request, env: Env, pathname: string) {
-  const session = await requireSession(request, env);
+  const session = await readSession(request, env);
+  if (!session) return unauthorized();
 
   if (request.method === "GET" && pathname === "/api/audits") {
     try {
@@ -233,7 +293,7 @@ async function handleAudits(request: Request, env: Env, pathname: string) {
 
   const deleteMatch = pathname.match(/^\/api\/audits\/([^/]+)$/);
   if (request.method === "DELETE" && deleteMatch) {
-    if (session.role !== "admin") return unauthorized("Action reservee aux administrateurs");
+    if (session.role !== "admin") return forbidden();
     try {
       await env.DB.prepare("DELETE FROM audits WHERE id = ?").bind(deleteMatch[1]).run();
     } catch (error) {
@@ -243,6 +303,116 @@ async function handleAudits(request: Request, env: Env, pathname: string) {
       throw error;
     }
     return json({ ok: true });
+  }
+
+  return json({ error: "Route API inconnue" }, { status: 404 });
+}
+
+async function handleUsers(request: Request, env: Env, pathname: string) {
+  const session = await readSession(request, env);
+  if (!session) return unauthorized();
+  if (session.role !== "admin") return forbidden();
+
+  if (request.method === "GET" && pathname === "/api/users") {
+    try {
+      const result = await env.DB.prepare(
+        "SELECT id, email, role, active, created_at, created_by FROM users ORDER BY created_at DESC",
+      ).all<Record<string, unknown>>();
+      const users = (result.results ?? []).map(userFromRow);
+      const secretAdmin = secretAdminRecord(env);
+      return json({ users: secretAdmin ? [secretAdmin, ...users] : users });
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("no such table")) {
+        const secretAdmin = secretAdminRecord(env);
+        return json({ users: secretAdmin ? [secretAdmin] : [] });
+      }
+      throw error;
+    }
+  }
+
+  if (request.method === "POST" && pathname === "/api/users") {
+    const body = (await request.json().catch(() => null)) as
+      | { email?: string; password?: string; role?: string }
+      | null;
+    const email = normalizeEmail(body?.email ?? "");
+    const password = body?.password ?? "";
+    const role = body?.role === "admin" ? "admin" : "user";
+
+    if (!email.includes("@")) {
+      return json({ error: "Email utilisateur invalide" }, { status: 400 });
+    }
+
+    if (password.length < 8) {
+      return json({ error: "Le mot de passe doit contenir au moins 8 caracteres" }, { status: 400 });
+    }
+
+    if (email === normalizeEmail(env.ADMIN_EMAIL)) {
+      return json({ error: "Cet email est deja utilise par l'admin principal" }, { status: 409 });
+    }
+
+    const id = crypto.randomUUID();
+    const passwordHash = await sha256Hex(password);
+
+    try {
+      await env.DB.prepare(
+        `INSERT INTO users (id, email, password_hash, role, active, created_by)
+         VALUES (?, ?, ?, ?, 1, ?)`,
+      )
+        .bind(id, email, passwordHash, role, session.email)
+        .run();
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("UNIQUE")) {
+        return json({ error: "Un utilisateur existe deja avec cet email" }, { status: 409 });
+      }
+      if (error instanceof Error && error.message.includes("no such table")) {
+        return json({ error: "Base D1 non initialisee: appliquez les migrations." }, { status: 503 });
+      }
+      throw error;
+    }
+
+    return json(
+      {
+        user: {
+          id,
+          email,
+          role,
+          active: true,
+          createdAt: new Date().toISOString(),
+          createdBy: session.email,
+          source: "d1",
+        },
+      },
+      { status: 201 },
+    );
+  }
+
+  const updateMatch = pathname.match(/^\/api\/users\/([^/]+)$/);
+  if (request.method === "PATCH" && updateMatch) {
+    const id = updateMatch[1];
+    if (id === "secret-admin") {
+      return json({ error: "L'admin principal se gere via les secrets Cloudflare" }, { status: 400 });
+    }
+
+    const body = (await request.json().catch(() => null)) as { active?: boolean } | null;
+    if (typeof body?.active !== "boolean") {
+      return json({ error: "Statut utilisateur invalide" }, { status: 400 });
+    }
+
+    await env.DB.prepare("UPDATE users SET active = ? WHERE id = ?")
+      .bind(body.active ? 1 : 0, id)
+      .run();
+
+    const updated = await env.DB.prepare(
+      "SELECT id, email, role, active, created_at, created_by FROM users WHERE id = ? LIMIT 1",
+    )
+      .bind(id)
+      .first<Record<string, unknown>>();
+
+    if (!updated) {
+      return json({ error: "Utilisateur introuvable" }, { status: 404 });
+    }
+
+    return json({ user: userFromRow(updated) });
   }
 
   return json({ error: "Route API inconnue" }, { status: 404 });
@@ -259,6 +429,10 @@ export default {
 
       if (url.pathname.startsWith("/api/audits")) {
         return handleAudits(request, env, url.pathname);
+      }
+
+      if (url.pathname.startsWith("/api/users")) {
+        return handleUsers(request, env, url.pathname);
       }
 
       return env.ASSETS.fetch(request);

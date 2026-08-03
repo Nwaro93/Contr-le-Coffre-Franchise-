@@ -80,6 +80,7 @@ button {
   min-width: 150px;
 }
 
+.field span,
 .field label {
   color: #5f6470;
   font-size: 12px;
@@ -338,21 +339,67 @@ button {
   overflow: hidden;
 }
 
-.history-tabs {
+.history-header {
   display: flex;
-  gap: 18px;
-  padding: 12px 18px 0;
+  justify-content: space-between;
+  gap: 14px;
+  align-items: center;
+  padding: 16px 18px 12px;
   border-bottom: 1px solid #eceef2;
 }
 
-.history-tab {
-  border: 0;
-  border-bottom: 2px solid #e4002b;
-  padding: 0 0 10px;
-  color: #e4002b;
-  background: transparent;
+.panel-subtitle {
+  margin-top: 3px;
+  color: #626875;
   font-size: 13px;
+}
+
+.inline-notice {
+  margin: 12px 18px 0;
+}
+
+.admin-panel {
+  margin-top: 14px;
+  overflow: hidden;
+}
+
+.admin-form {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(220px, 1fr) minmax(150px, 180px) auto;
+  gap: 12px;
+  align-items: end;
+  padding: 0 18px 16px;
+  border-bottom: 1px solid #eceef2;
+}
+
+.role-badge,
+.state-badge {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 28px;
+  border-radius: 8px;
+  padding: 5px 9px;
+  color: #4f5663;
+  background: #eef0f4;
+  font-size: 12px;
   font-weight: 800;
+}
+
+.role-badge.admin {
+  color: #b4072a;
+  background: #fff0f2;
+}
+
+.state-badge.active {
+  color: #07733a;
+  background: #e9f8ee;
+}
+
+.muted {
+  color: #626875;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .table-wrap {
@@ -444,6 +491,12 @@ td {
   }
 }
 
+@media (max-width: 1100px) {
+  .admin-form {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 @media (max-width: 900px) {
   .money-grid {
     grid-template-columns: 1fr;
@@ -456,6 +509,17 @@ td {
 
   .money-section:last-child {
     border-bottom: 0;
+  }
+}
+
+@media (max-width: 680px) {
+  .history-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .admin-form {
+    grid-template-columns: 1fr;
   }
 }
 
