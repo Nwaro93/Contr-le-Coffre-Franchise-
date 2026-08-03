@@ -230,6 +230,8 @@ async function handleAudits(request: Request, env: Env, pathname: string) {
   if (!session) return unauthorized();
 
   if (request.method === "GET" && pathname === "/api/audits") {
+    if (session.role !== "admin") return forbidden();
+
     try {
       const result = await env.DB.prepare(
         "SELECT * FROM audits ORDER BY created_at DESC LIMIT 100",

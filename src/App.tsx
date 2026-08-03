@@ -369,9 +369,8 @@ export default function App() {
       return;
     }
 
-    void refreshAudits();
-
     if (session.role === "admin") {
+      void refreshAudits();
       void refreshUsers();
     }
   }, [session]);
@@ -455,7 +454,9 @@ export default function App() {
     }
 
     const result = await api.saveAudit(buildPayload());
-    setAudits((current) => [result.audit, ...current]);
+    if (session?.role === "admin") {
+      setAudits((current) => [result.audit, ...current]);
+    }
     setMessage("Controle sauvegarde.");
   }
 
@@ -684,57 +685,57 @@ export default function App() {
         </section>
         {message ? <div className={message.includes("obligatoires") ? "notice" : "toast"}>{message}</div> : null}
 
-        <section className="panel history">
-          <div className="history-header">
-            <div>
-              <h2 className="panel-title">Historique des controles</h2>
-              <div className="panel-subtitle">
-                {audits.length} controle{audits.length > 1 ? "s" : ""} enregistre
-                {audits.length > 1 ? "s" : ""}
+        {session.role === "admin" ? (
+          <section className="panel history">
+            <div className="history-header">
+              <div>
+                <h2 className="panel-title">Historique des controles</h2>
+                <div className="panel-subtitle">
+                  {audits.length} controle{audits.length > 1 ? "s" : ""} enregistre
+                  {audits.length > 1 ? "s" : ""}
+                </div>
               </div>
+              <button className="button" disabled={auditsLoading} type="button" onClick={refreshAudits}>
+                <RefreshCcw size={17} />
+                Actualiser
+              </button>
             </div>
-            <button className="button" disabled={auditsLoading} type="button" onClick={refreshAudits}>
-              <RefreshCcw size={17} />
-              Actualiser
-            </button>
-          </div>
-          {auditsError ? <div className="notice inline-notice">{auditsError}</div> : null}
-          <div className="table-wrap">
-            {audits.length ? (
-              <table>
-                <thead>
-                  <tr>
-                    <th>Date controle</th>
-                    <th>Enregistre le</th>
-                    <th>Restaurant</th>
-                    <th>Temoin</th>
-                    <th>Cible</th>
-                    <th>Total constate</th>
-                    <th>Ecart</th>
-                    <th>Controle par</th>
-                    <th>Compte</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {audits.map((audit) => (
-                    <tr key={audit.id}>
-                      <td>{audit.auditDate}</td>
-                      <td>{audit.createdAt}</td>
-                      <td>{audit.restaurant}</td>
-                      <td>{audit.temoin}</td>
-                      <td>{money(audit.cible)}</td>
-                      <td>{money(audit.totals.constate)}</td>
-                      <td className={audit.totals.ecart >= 0 ? "positive" : "negative"}>
-                        {money(audit.totals.ecart)}
-                      </td>
-                      <td>{audit.controleur}</td>
-                      <td>{audit.createdBy}</td>
-                      <td>
-                        <button className="button" type="button" onClick={() => window.print()}>
-                          <Eye size={16} />
-                        </button>
-                        {session.role === "admin" ? (
+            {auditsError ? <div className="notice inline-notice">{auditsError}</div> : null}
+            <div className="table-wrap">
+              {audits.length ? (
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Date controle</th>
+                      <th>Enregistre le</th>
+                      <th>Restaurant</th>
+                      <th>Temoin</th>
+                      <th>Cible</th>
+                      <th>Total constate</th>
+                      <th>Ecart</th>
+                      <th>Controle par</th>
+                      <th>Compte</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {audits.map((audit) => (
+                      <tr key={audit.id}>
+                        <td>{audit.auditDate}</td>
+                        <td>{audit.createdAt}</td>
+                        <td>{audit.restaurant}</td>
+                        <td>{audit.temoin}</td>
+                        <td>{money(audit.cible)}</td>
+                        <td>{money(audit.totals.constate)}</td>
+                        <td className={audit.totals.ecart >= 0 ? "positive" : "negative"}>
+                          {money(audit.totals.ecart)}
+                        </td>
+                        <td>{audit.controleur}</td>
+                        <td>{audit.createdBy}</td>
+                        <td>
+                          <button className="button" type="button" onClick={() => window.print()}>
+                            <Eye size={16} />
+                          </button>
                           <button
                             className="button danger"
                             type="button"
@@ -742,19 +743,19 @@ export default function App() {
                           >
                             <Trash2 size={16} />
                           </button>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <div className="empty-state">
-                {auditsLoading ? "Chargement de l'historique..." : "Aucun controle sauvegarde pour le moment."}
-              </div>
-            )}
-          </div>
-        </section>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <div className="empty-state">
+                  {auditsLoading ? "Chargement de l'historique..." : "Aucun controle sauvegarde pour le moment."}
+                </div>
+              )}
+            </div>
+          </section>
+        ) : null}
 
         {session.role === "admin" ? (
           <AdminUsersPanel
