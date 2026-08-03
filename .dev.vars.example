@@ -1,0 +1,3 @@
+ADMIN_EMAIL=abrahimatimera@gmail.com
+ADMIN_PASSWORD_HASH=replace_with_sha256_hash
+SESSION_SECRET=replace_with_random_session_secret
