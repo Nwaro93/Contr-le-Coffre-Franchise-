@@ -6,6 +6,14 @@ import os
 import base64
 import firebase_config
 import auth_page
+from calculations import (
+    VALEURS_BILLETS,
+    VALEURS_PIECES,
+    VALEURS_ROULEAUX,
+    calc_billets,
+    calc_pieces,
+    calc_rouleaux,
+)
 
 # --- Configuration de la page avec logo KFC ---
 logo_path = "kFC_logo.png"
@@ -177,21 +185,6 @@ st.markdown("""
     .info-row span:last-child { font-weight: 500; color: #333; }
 </style>
 """, unsafe_allow_html=True)
-
-# --- VALEURS ---
-VALEURS_ROULEAUX = {
-    "2 EUR": 50.0, "1 EUR": 25.0, "0.50 EUR": 20.0, "0.20 EUR": 8.0,
-    "0.10 EUR": 4.0, "0.05 EUR": 2.5, "0.02 EUR": 1.0, "0.01 EUR": 0.5
-}
-VALEURS_BILLETS = {"100 EUR": 100, "50 EUR": 50, "20 EUR": 20, "10 EUR": 10, "5 EUR": 5}
-VALEURS_PIECES = {
-    "2 EUR": 2.0, "1 EUR": 1.0, "0.50 EUR": 0.50, "0.20 EUR": 0.20,
-    "0.10 EUR": 0.10, "0.05 EUR": 0.05, "0.02 EUR": 0.02, "0.01 EUR": 0.01
-}
-
-def calc_billets(q): return sum(q.get(d, 0) * VALEURS_BILLETS[d] for d in VALEURS_BILLETS)
-def calc_rouleaux(q): return sum(q.get(d, 0) * VALEURS_ROULEAUX[d] for d in VALEURS_ROULEAUX)
-def calc_pieces(q): return sum(q.get(d, 0) * VALEURS_PIECES[d] for d in VALEURS_PIECES)
 
 # --- PDF ---
 class KFCPDF(FPDF):
