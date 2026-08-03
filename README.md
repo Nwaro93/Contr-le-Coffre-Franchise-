@@ -24,6 +24,9 @@ npm test
 HOME=/private/tmp npm run build
 ```
 
+Le build supprime automatiquement les fichiers `.dev.vars` qui pourraient etre
+copies dans `dist/` par l'outillage local Cloudflare.
+
 Pour le developpement local Workers:
 
 ```bash
