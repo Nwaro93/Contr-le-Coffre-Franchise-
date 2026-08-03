@@ -3,9 +3,12 @@ import {
   Download,
   Eye,
   LogOut,
+  Power,
   RefreshCcw,
   Save,
+  ShieldCheck,
   Trash2,
+  UserPlus,
   UserRound,
 } from "lucide-react";
 import type { Dispatch, FormEvent, SetStateAction } from "react";
@@ -23,7 +26,7 @@ import {
   todayIsoDate,
 } from "./domain/cash";
 import "./main.css";
-import type { AuditPayload, AuditRecord, UserSession } from "./types";
+import type { AuditPayload, AuditRecord, CreateUserPayload, UserRecord, UserSession } from "./types";
 
 const statuts = ["Directeur", "Assistant Manager", "Superviseur", "Responsable de service"];
 
@@ -154,10 +157,154 @@ function Login({ onLogin }: { onLogin: (session: UserSession) => void }) {
   );
 }
 
+function AdminUsersPanel({
+  users,
+  loading,
+  error,
+  onCreateUser,
+  onToggleUser,
+  onRefresh,
+}: {
+  users: UserRecord[];
+  loading: boolean;
+  error: string;
+  onCreateUser: (payload: CreateUserPayload) => Promise<void>;
+  onToggleUser: (user: UserRecord) => Promise<void>;
+  onRefresh: () => Promise<void>;
+}) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [role, setRole] = useState<"admin" | "user">("user");
+  const [formError, setFormError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setFormError("");
+
+    if (!email.trim() || !password) {
+      setFormError("Email et mot de passe sont obligatoires.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await onCreateUser({ email, password, role });
+      setEmail("");
+      setPassword("");
+      setRole("user");
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Creation utilisateur impossible");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <section className="panel admin-panel">
+      <div className="panel-header">
+        <div>
+          <h2 className="panel-title">Utilisateurs</h2>
+          <div className="panel-subtitle">Creation et activation des comptes applicatifs.</div>
+        </div>
+        <button className="button" disabled={loading} type="button" onClick={onRefresh}>
+          <RefreshCcw size={17} />
+          Actualiser
+        </button>
+      </div>
+
+      <form className="admin-form" onSubmit={submit}>
+        <label className="field">
+          <span>Email</span>
+          <input value={email} onChange={(event) => setEmail(event.target.value)} />
+        </label>
+        <label className="field">
+          <span>Mot de passe temporaire</span>
+          <input
+            type="password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </label>
+        <label className="field">
+          <span>Role</span>
+          <select value={role} onChange={(event) => setRole(event.target.value as "admin" | "user")}>
+            <option value="user">Utilisateur</option>
+            <option value="admin">Administrateur</option>
+          </select>
+        </label>
+        <button className="button primary" disabled={submitting} type="submit">
+          <UserPlus size={18} />
+          Creer
+        </button>
+      </form>
+
+      {formError ? <div className="notice inline-notice">{formError}</div> : null}
+      {error ? <div className="notice inline-notice">{error}</div> : null}
+
+      <div className="table-wrap">
+        {users.length ? (
+          <table>
+            <thead>
+              <tr>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Statut</th>
+                <th>Cree par</th>
+                <th>Creation</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((user) => (
+                <tr key={user.id}>
+                  <td>{user.email}</td>
+                  <td>
+                    <span className={`role-badge ${user.role === "admin" ? "admin" : ""}`}>
+                      {user.role === "admin" ? <ShieldCheck size={15} /> : <UserRound size={15} />}
+                      {user.role === "admin" ? "Admin" : "Utilisateur"}
+                    </span>
+                  </td>
+                  <td>
+                    <span className={`state-badge ${user.active ? "active" : ""}`}>
+                      {user.active ? "Actif" : "Inactif"}
+                    </span>
+                  </td>
+                  <td>{user.createdBy}</td>
+                  <td>{user.createdAt}</td>
+                  <td>
+                    {user.source === "secret" ? (
+                      <span className="muted">Secret Cloudflare</span>
+                    ) : (
+                      <button className="button" type="button" onClick={() => onToggleUser(user)}>
+                        <Power size={16} />
+                        {user.active ? "Desactiver" : "Activer"}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <div className="empty-state">
+            {loading ? "Chargement des utilisateurs..." : "Aucun utilisateur cree pour le moment."}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export default function App() {
   const [session, setSession] = useState<UserSession | null>(null);
   const [sessionChecked, setSessionChecked] = useState(false);
   const [audits, setAudits] = useState<AuditRecord[]>([]);
+  const [auditsLoading, setAuditsLoading] = useState(false);
+  const [auditsError, setAuditsError] = useState("");
+  const [users, setUsers] = useState<UserRecord[]>([]);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [usersError, setUsersError] = useState("");
   const [message, setMessage] = useState("");
   const [restaurant, setRestaurant] = useState("KFC PARIS OPERA");
   const [auditDate, setAuditDate] = useState(todayIsoDate());
@@ -216,12 +363,46 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!session) return;
-    api
-      .listAudits()
-      .then((result) => setAudits(result.audits))
-      .catch(() => setAudits([]));
+    if (!session) {
+      setAudits([]);
+      setUsers([]);
+      return;
+    }
+
+    void refreshAudits();
+
+    if (session.role === "admin") {
+      void refreshUsers();
+    }
   }, [session]);
+
+  async function refreshAudits() {
+    setAuditsLoading(true);
+    setAuditsError("");
+    try {
+      const result = await api.listAudits();
+      setAudits(result.audits);
+    } catch (err) {
+      setAudits([]);
+      setAuditsError(err instanceof Error ? err.message : "Historique indisponible");
+    } finally {
+      setAuditsLoading(false);
+    }
+  }
+
+  async function refreshUsers() {
+    setUsersLoading(true);
+    setUsersError("");
+    try {
+      const result = await api.listUsers();
+      setUsers(result.users);
+    } catch (err) {
+      setUsers([]);
+      setUsersError(err instanceof Error ? err.message : "Utilisateurs indisponibles");
+    } finally {
+      setUsersLoading(false);
+    }
+  }
 
   function setQuantity(
     setter: Dispatch<SetStateAction<Record<string, number>>>,
@@ -286,6 +467,18 @@ export default function App() {
   async function signOut() {
     await api.logout();
     setSession(null);
+  }
+
+  async function createUser(payload: CreateUserPayload) {
+    const result = await api.createUser(payload);
+    setUsers((current) => [result.user, ...current]);
+    setMessage(`Utilisateur ${result.user.email} cree.`);
+  }
+
+  async function toggleUser(user: UserRecord) {
+    const result = await api.updateUser(user.id, { active: !user.active });
+    setUsers((current) => current.map((item) => (item.id === user.id ? result.user : item)));
+    setMessage(`Utilisateur ${result.user.active ? "active" : "desactive"}.`);
   }
 
   if (!sessionChecked) {
@@ -492,22 +685,34 @@ export default function App() {
         {message ? <div className={message.includes("obligatoires") ? "notice" : "toast"}>{message}</div> : null}
 
         <section className="panel history">
-          <div className="history-tabs">
-            <button className="history-tab" type="button">
-              Historique des controles
+          <div className="history-header">
+            <div>
+              <h2 className="panel-title">Historique des controles</h2>
+              <div className="panel-subtitle">
+                {audits.length} controle{audits.length > 1 ? "s" : ""} enregistre
+                {audits.length > 1 ? "s" : ""}
+              </div>
+            </div>
+            <button className="button" disabled={auditsLoading} type="button" onClick={refreshAudits}>
+              <RefreshCcw size={17} />
+              Actualiser
             </button>
           </div>
+          {auditsError ? <div className="notice inline-notice">{auditsError}</div> : null}
           <div className="table-wrap">
             {audits.length ? (
               <table>
                 <thead>
                   <tr>
-                    <th>Date</th>
+                    <th>Date controle</th>
+                    <th>Enregistre le</th>
                     <th>Restaurant</th>
+                    <th>Temoin</th>
                     <th>Cible</th>
                     <th>Total constate</th>
                     <th>Ecart</th>
                     <th>Controle par</th>
+                    <th>Compte</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
@@ -515,13 +720,16 @@ export default function App() {
                   {audits.map((audit) => (
                     <tr key={audit.id}>
                       <td>{audit.auditDate}</td>
+                      <td>{audit.createdAt}</td>
                       <td>{audit.restaurant}</td>
+                      <td>{audit.temoin}</td>
                       <td>{money(audit.cible)}</td>
                       <td>{money(audit.totals.constate)}</td>
                       <td className={audit.totals.ecart >= 0 ? "positive" : "negative"}>
                         {money(audit.totals.ecart)}
                       </td>
                       <td>{audit.controleur}</td>
+                      <td>{audit.createdBy}</td>
                       <td>
                         <button className="button" type="button" onClick={() => window.print()}>
                           <Eye size={16} />
@@ -541,10 +749,23 @@ export default function App() {
                 </tbody>
               </table>
             ) : (
-              <div className="empty-state">Aucun controle sauvegarde pour le moment.</div>
+              <div className="empty-state">
+                {auditsLoading ? "Chargement de l'historique..." : "Aucun controle sauvegarde pour le moment."}
+              </div>
             )}
           </div>
         </section>
+
+        {session.role === "admin" ? (
+          <AdminUsersPanel
+            error={usersError}
+            loading={usersLoading}
+            users={users}
+            onCreateUser={createUser}
+            onRefresh={refreshUsers}
+            onToggleUser={toggleUser}
+          />
+        ) : null}
       </main>
     </div>
   );

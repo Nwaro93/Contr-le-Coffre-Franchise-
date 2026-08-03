@@ -5,6 +5,22 @@ export type UserSession = {
   role: "admin" | "user";
 };
 
+export type UserRecord = {
+  id: string;
+  email: string;
+  role: "admin" | "user";
+  active: boolean;
+  createdAt: string;
+  createdBy: string;
+  source?: "secret" | "d1";
+};
+
+export type CreateUserPayload = {
+  email: string;
+  password: string;
+  role: "admin" | "user";
+};
+
 export type AuditPayload = {
   restaurant: string;
   auditDate: string;
