@@ -3,6 +3,38 @@
 Application Streamlit pour le controle et l'audit du coffre: saisie des billets,
 pieces, rouleaux, petite caisse, caissons, calcul de l'ecart et generation PDF.
 
+## Migration Cloudflare Workers
+
+Une nouvelle version React + Cloudflare Workers est en cours de migration dans
+ce depot. L'application Streamlit reste disponible pendant la transition.
+
+La version Workers ajoute:
+
+- une interface React/Vite pour l'audit coffre;
+- une API Worker pour la session admin et l'historique;
+- une base Cloudflare D1 pour les audits;
+- des tests TypeScript pour les calculs de caisse;
+- une configuration Wrangler prete a raccorder a un vrai `database_id`.
+
+Commandes principales:
+
+```bash
+npm install
+npm test
+HOME=/private/tmp npm run build
+```
+
+Pour le developpement local Workers:
+
+```bash
+cp .dev.vars.example .dev.vars
+npx wrangler d1 migrations apply controle-coffre --local
+npm run dev
+```
+
+Avant de deployer sur Cloudflare, creer une base D1 et remplacer le
+`database_id` de `wrangler.jsonc`.
+
 ## Installation locale
 
 ```bash

@@ -32,3 +32,11 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Node / Cloudflare Workers
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.dev.vars.local
+coverage/
