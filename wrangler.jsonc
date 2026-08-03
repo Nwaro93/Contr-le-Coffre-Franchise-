@@ -3,6 +3,8 @@
   "name": "controle-coffre-workers",
   "compatibility_date": "2026-08-03",
   "main": "worker/index.ts",
+  "workers_dev": true,
+  "preview_urls": true,
   "assets": {
     "not_found_handling": "single-page-application"
   },
@@ -10,7 +12,7 @@
     {
       "binding": "DB",
       "database_name": "controle-coffre",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "321e188b-e366-4e7d-bb82-30182c1cc143",
       "migrations_dir": "migrations"
     }
   ],
