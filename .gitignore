@@ -11,6 +11,8 @@ ENV/
 # Firebase credentials (NE JAMAIS COMMIT!)
 firebase_credentials.json
 *.pem
+.env
+.env.*
 
 # Streamlit
 .streamlit/secrets.toml
