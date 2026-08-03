@@ -1,5 +1,6 @@
 import streamlit as st
 import hashlib
+import hmac
 import firebase_config
 import os
 import base64
@@ -15,6 +16,50 @@ def get_logo_base64():
 def hash_password(password):
     """Hash le mot de passe avec SHA256"""
     return hashlib.sha256(password.encode()).hexdigest()
+
+def get_secret_value(*path):
+    """Retourne une valeur Streamlit secrets sans lever d'erreur si elle manque."""
+    try:
+        value = st.secrets
+        for key in path:
+            value = value[key]
+        return str(value)
+    except Exception:
+        return None
+
+def get_admin_credentials():
+    """Charge le compte admin depuis les secrets Streamlit ou l'environnement."""
+    email = get_secret_value("admin", "email") or os.environ.get("ADMIN_EMAIL")
+    password_hash = (
+        get_secret_value("admin", "password_hash")
+        or os.environ.get("ADMIN_PASSWORD_HASH")
+    )
+    password = get_secret_value("admin", "password") or os.environ.get("ADMIN_PASSWORD")
+
+    if not password_hash and password:
+        password_hash = hash_password(password)
+
+    if email and password_hash:
+        return email.strip().lower(), password_hash
+
+    return None, None
+
+def authenticate_admin(email, password):
+    """Verifie le compte admin configure hors du code source."""
+    admin_email, admin_password_hash = get_admin_credentials()
+    if not admin_email or not admin_password_hash:
+        return False
+
+    return (
+        hmac.compare_digest(email.strip().lower(), admin_email)
+        and hmac.compare_digest(hash_password(password), admin_password_hash)
+    )
+
+def set_authenticated_user(email, role):
+    """Centralise l'ecriture des informations de session."""
+    st.session_state.authenticated = True
+    st.session_state.user_email = email
+    st.session_state.user_role = role
 
 def init_session_state():
     """Initialise les variables de session pour l'authentification"""
@@ -259,11 +304,9 @@ def show_login_form():
         
         if submit:
             if email and password:
-                # Compte admin principal (toujours accessible)
-                if email == "abrahimatimera@gmail.com" and password == "Banshee1113@":
-                    st.session_state.authenticated = True
-                    st.session_state.user_email = email
-                    st.session_state.user_role = "admin"
+                # Compte admin configure via secrets/env, jamais dans le code source.
+                if authenticate_admin(email, password):
+                    set_authenticated_user(email, "admin")
                     st.success("✅ Connexion réussie!")
                     st.rerun()
                     return
@@ -271,25 +314,12 @@ def show_login_form():
                 # Vérifier si l'utilisateur existe dans Firebase Auth
                 db = firebase_config.init_firebase()
                 if db:
-                    # Vérifier si l'email existe dans Firebase Auth
-                    user = firebase_config.verify_auth_user(email, password)
-                    if user:
-                        # L'utilisateur existe, on vérifie le mot de passe via Firestore
-                        firestore_user = firebase_config.get_user(db, email)
-                        if firestore_user and firestore_user.get('password_hash') == hash_password(password):
-                            st.session_state.authenticated = True
-                            st.session_state.user_email = email
-                            st.session_state.user_role = firestore_user.get('role', 'user')
-                            st.success("✅ Connexion réussie!")
-                            st.rerun()
-                        else:
-                            # Utilisateur dans Firebase Auth mais pas dans Firestore
-                            # On accepte la connexion car créé via le panel admin
-                            st.session_state.authenticated = True
-                            st.session_state.user_email = email
-                            st.session_state.user_role = 'user'
-                            st.success("✅ Connexion réussie!")
-                            st.rerun()
+                    firestore_user = firebase_config.get_user(db, email)
+                    stored_hash = firestore_user.get('password_hash') if firestore_user else None
+                    if stored_hash and hmac.compare_digest(stored_hash, hash_password(password)):
+                        set_authenticated_user(email, firestore_user.get('role', 'user'))
+                        st.success("✅ Connexion réussie!")
+                        st.rerun()
                     else:
                         st.error("❌ Email ou mot de passe incorrect")
                 else:
@@ -395,6 +425,7 @@ def show_admin_panel():
                             if result == "exists":
                                 st.error("❌ Cet email est déjà utilisé")
                             elif result:
+                                firebase_config.add_user(db, new_email, hash_password(new_password))
                                 st.success(f"✅ Utilisateur {new_email} créé avec succès!")
                                 st.rerun()
                             else:
@@ -441,6 +472,7 @@ def show_admin_panel():
                             if result == "exists":
                                 st.error("❌ Cet email est déjà utilisé")
                             elif result:
+                                firebase_config.add_user(db, new_email, hash_password(new_password))
                                 st.success(f"✅ Utilisateur {new_email} créé avec succès!")
                                 st.rerun()
                             else:

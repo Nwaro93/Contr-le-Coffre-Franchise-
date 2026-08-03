@@ -1,7 +1,6 @@
 import firebase_admin
 from firebase_admin import credentials, firestore, auth
 import streamlit as st
-import json
 import os
 
 def init_firebase():
@@ -80,20 +79,6 @@ def delete_auth_user(uid):
     except Exception as e:
         st.error(f"Erreur: {e}")
     return False
-
-def verify_auth_user(email, password):
-    """Vérifie les credentials d'un utilisateur Firebase Auth"""
-    # Note: Firebase Admin SDK ne peut pas vérifier les mots de passe directement
-    # On doit utiliser Firestore pour stocker les hash de mots de passe
-    # ou utiliser Firebase Auth REST API
-    try:
-        if firebase_admin._apps:
-            user = auth.get_user_by_email(email)
-            if user and not user.disabled:
-                return user
-    except:
-        pass
-    return None
 
 def get_users_collection(db):
     """Retourne la collection des utilisateurs"""
