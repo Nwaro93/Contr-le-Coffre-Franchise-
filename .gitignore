@@ -36,6 +36,7 @@ Thumbs.db
 # Node / Cloudflare Workers
 node_modules/
 dist/
+.vite/
 .wrangler/
 .dev.vars
 .dev.vars.local
