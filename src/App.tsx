@@ -2,6 +2,7 @@ import {
   Check,
   Download,
   Eye,
+  KeyRound,
   LogOut,
   Power,
   RefreshCcw,
@@ -163,6 +164,7 @@ function AdminUsersPanel({
   error,
   onCreateUser,
   onToggleUser,
+  onChangePassword,
   onRefresh,
 }: {
   users: UserRecord[];
@@ -170,6 +172,7 @@ function AdminUsersPanel({
   error: string;
   onCreateUser: (payload: CreateUserPayload) => Promise<void>;
   onToggleUser: (user: UserRecord) => Promise<void>;
+  onChangePassword: (user: UserRecord, password: string) => Promise<void>;
   onRefresh: () => Promise<void>;
 }) {
   const [email, setEmail] = useState("");
@@ -177,6 +180,8 @@ function AdminUsersPanel({
   const [role, setRole] = useState<"admin" | "user">("user");
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [passwordDrafts, setPasswordDrafts] = useState<Record<string, string>>({});
+  const [updatingUserId, setUpdatingUserId] = useState("");
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -197,6 +202,26 @@ function AdminUsersPanel({
       setFormError(err instanceof Error ? err.message : "Creation utilisateur impossible");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function submitPassword(user: UserRecord) {
+    const nextPassword = passwordDrafts[user.id] ?? "";
+    setFormError("");
+
+    if (nextPassword.length < 8) {
+      setFormError("Le nouveau mot de passe doit contenir au moins 8 caracteres.");
+      return;
+    }
+
+    setUpdatingUserId(user.id);
+    try {
+      await onChangePassword(user, nextPassword);
+      setPasswordDrafts((current) => ({ ...current, [user.id]: "" }));
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Modification du mot de passe impossible");
+    } finally {
+      setUpdatingUserId("");
     }
   }
 
@@ -252,6 +277,7 @@ function AdminUsersPanel({
                 <th>Statut</th>
                 <th>Cree par</th>
                 <th>Creation</th>
+                <th>Nouveau mot de passe</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -274,12 +300,41 @@ function AdminUsersPanel({
                   <td>{user.createdAt}</td>
                   <td>
                     {user.source === "secret" ? (
+                      <span className="muted">Gere via Cloudflare</span>
+                    ) : (
+                      <input
+                        className="password-reset-input"
+                        placeholder="8 caracteres min."
+                        type="password"
+                        value={passwordDrafts[user.id] ?? ""}
+                        onChange={(event) =>
+                          setPasswordDrafts((current) => ({
+                            ...current,
+                            [user.id]: event.target.value,
+                          }))
+                        }
+                      />
+                    )}
+                  </td>
+                  <td>
+                    {user.source === "secret" ? (
                       <span className="muted">Secret Cloudflare</span>
                     ) : (
-                      <button className="button" type="button" onClick={() => onToggleUser(user)}>
-                        <Power size={16} />
-                        {user.active ? "Desactiver" : "Activer"}
-                      </button>
+                      <div className="row-actions">
+                        <button
+                          className="button"
+                          disabled={updatingUserId === user.id}
+                          type="button"
+                          onClick={() => submitPassword(user)}
+                        >
+                          <KeyRound size={16} />
+                          Modifier MDP
+                        </button>
+                        <button className="button" type="button" onClick={() => onToggleUser(user)}>
+                          <Power size={16} />
+                          {user.active ? "Desactiver" : "Activer"}
+                        </button>
+                      </div>
                     )}
                   </td>
                 </tr>
@@ -480,6 +535,12 @@ export default function App() {
     const result = await api.updateUser(user.id, { active: !user.active });
     setUsers((current) => current.map((item) => (item.id === user.id ? result.user : item)));
     setMessage(`Utilisateur ${result.user.active ? "active" : "desactive"}.`);
+  }
+
+  async function changeUserPassword(user: UserRecord, password: string) {
+    const result = await api.updateUser(user.id, { password });
+    setUsers((current) => current.map((item) => (item.id === user.id ? result.user : item)));
+    setMessage(`Mot de passe modifie pour ${result.user.email}.`);
   }
 
   if (!sessionChecked) {
@@ -763,6 +824,7 @@ export default function App() {
             loading={usersLoading}
             users={users}
             onCreateUser={createUser}
+            onChangePassword={changeUserPassword}
             onRefresh={refreshUsers}
             onToggleUser={toggleUser}
           />

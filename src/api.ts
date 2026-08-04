@@ -58,7 +58,7 @@ export function createUser(user: CreateUserPayload) {
   });
 }
 
-export function updateUser(id: string, updates: { active?: boolean }) {
+export function updateUser(id: string, updates: { active?: boolean; password?: string }) {
   return request<{ user: UserRecord }>(`/api/users/${id}`, {
     method: "PATCH",
     body: JSON.stringify(updates),
