@@ -395,13 +395,32 @@ async function handleUsers(request: Request, env: Env, pathname: string) {
       return json({ error: "L'admin principal se gere via les secrets Cloudflare" }, { status: 400 });
     }
 
-    const body = (await request.json().catch(() => null)) as { active?: boolean } | null;
-    if (typeof body?.active !== "boolean") {
-      return json({ error: "Statut utilisateur invalide" }, { status: 400 });
+    const body = (await request.json().catch(() => null)) as
+      | { active?: boolean; password?: string }
+      | null;
+    const updates: string[] = [];
+    const values: Array<string | number> = [];
+
+    if (typeof body?.active === "boolean") {
+      updates.push("active = ?");
+      values.push(body.active ? 1 : 0);
     }
 
-    await env.DB.prepare("UPDATE users SET active = ? WHERE id = ?")
-      .bind(body.active ? 1 : 0, id)
+    if (typeof body?.password === "string") {
+      if (body.password.length < 8) {
+        return json({ error: "Le mot de passe doit contenir au moins 8 caracteres" }, { status: 400 });
+      }
+
+      updates.push("password_hash = ?");
+      values.push(await sha256Hex(body.password));
+    }
+
+    if (updates.length === 0) {
+      return json({ error: "Aucune modification utilisateur fournie" }, { status: 400 });
+    }
+
+    await env.DB.prepare(`UPDATE users SET ${updates.join(", ")} WHERE id = ?`)
+      .bind(...values, id)
       .run();
 
     const updated = await env.DB.prepare(
