@@ -1,13 +1,24 @@
 import {
+  ArrowLeftRight,
+  Bell,
+  CalendarDays,
+  Calculator,
   Check,
+  ChevronDown,
+  ClipboardList,
   Download,
   Eye,
   KeyRound,
   LogOut,
+  MapPin,
+  Menu,
+  MoreVertical,
+  PencilLine,
   Power,
   RefreshCcw,
   Save,
   ShieldCheck,
+  Target,
   Trash2,
   UserPlus,
   UserRound,
@@ -58,50 +69,79 @@ function NumberInput({
   );
 }
 
-function DenominationTable({
-  title,
-  quantities,
-  values,
-  quantityLabel,
-  onChange,
-}: {
-  title: string;
-  quantities: Record<string, number>;
-  values: Record<string, number>;
-  quantityLabel: string;
-  onChange: (denomination: string, value: number) => void;
-}) {
-  const total = useMemo(
-    () =>
-      Object.entries(values).reduce(
-        (sum, [denomination, amount]) => sum + (quantities[denomination] ?? 0) * amount,
-        0,
-      ),
-    [quantities, values],
-  );
+function formatDenomination(kind: string, denomination: string) {
+  return `${kind} ${denomination.replace("EUR", "EUR")}`;
+}
 
+function DenominationsPanel({
+  billets,
+  rouleaux,
+  pieces,
+  onBilletChange,
+  onRouleauChange,
+  onPieceChange,
+}: {
+  billets: Record<string, number>;
+  rouleaux: Record<string, number>;
+  pieces: Record<string, number>;
+  onBilletChange: (denomination: string, value: number) => void;
+  onRouleauChange: (denomination: string, value: number) => void;
+  onPieceChange: (denomination: string, value: number) => void;
+}) {
+  const rows = [
+    ...Object.entries(VALEURS_BILLETS).map(([denomination, amount]) => ({
+      id: `billet-${denomination}`,
+      denomination,
+      label: formatDenomination("Billets", denomination),
+      amount,
+      quantity: billets[denomination] ?? 0,
+      onChange: onBilletChange,
+    })),
+    ...Object.entries(VALEURS_ROULEAUX).map(([denomination, amount]) => ({
+      id: `rouleau-${denomination}`,
+      denomination,
+      label: formatDenomination("Rouleaux", denomination),
+      amount,
+      quantity: rouleaux[denomination] ?? 0,
+      onChange: onRouleauChange,
+    })),
+    ...Object.entries(VALEURS_PIECES).map(([denomination, amount]) => ({
+      id: `piece-${denomination}`,
+      denomination,
+      label: formatDenomination("Pieces", denomination),
+      amount,
+      quantity: pieces[denomination] ?? 0,
+      onChange: onPieceChange,
+    })),
+  ];
+
+  const total = rows.reduce((sum, row) => sum + row.quantity * row.amount, 0);
   return (
-    <section className="money-section">
-      <h2 className="section-title">{title}</h2>
-      <div className="denom-table">
+    <section className="panel denomination-panel">
+      <div className="panel-heading-line">
+        <h1 className="panel-title">Denominations</h1>
+      </div>
+      <div className="denom-table unified-denom-table">
         <div className="denom-row denom-head">
           <span>DENOMINATION</span>
-          <span>{quantityLabel}</span>
+          <span>VALEUR</span>
+          <span>QUANTITE</span>
           <span className="numeric">SOUS-TOTAL</span>
         </div>
-        {Object.entries(values).map(([denomination, amount]) => (
-          <div className="denom-row" key={denomination}>
-            <span className="denom-name">{denomination}</span>
+        {rows.map((row) => (
+          <div className="denom-row" key={row.id}>
+            <span className="denom-name">{row.label}</span>
+            <span>{money(row.amount)}</span>
             <NumberInput
-              value={quantities[denomination] ?? 0}
-              onChange={(value) => onChange(denomination, value)}
+              value={row.quantity}
+              onChange={(value) => row.onChange(row.denomination, value)}
             />
-            <span className="subtotal">{money((quantities[denomination] ?? 0) * amount)}</span>
+            <span className="subtotal">{money(row.quantity * row.amount)}</span>
           </div>
         ))}
       </div>
       <div className="section-total">
-        <span>Total {title}</span>
+        <span>Total especes</span>
         <strong>{money(total)}</strong>
       </div>
     </section>
@@ -182,6 +222,8 @@ function AdminUsersPanel({
   const [submitting, setSubmitting] = useState(false);
   const [passwordDrafts, setPasswordDrafts] = useState<Record<string, string>>({});
   const [updatingUserId, setUpdatingUserId] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [passwordUserId, setPasswordUserId] = useState("");
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -198,6 +240,7 @@ function AdminUsersPanel({
       setEmail("");
       setPassword("");
       setRole("user");
+      setCreateOpen(false);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Creation utilisateur impossible");
     } finally {
@@ -226,43 +269,49 @@ function AdminUsersPanel({
   }
 
   return (
-    <section className="panel admin-panel">
+    <section className="panel admin-panel bottom-panel">
       <div className="panel-header">
         <div>
           <h2 className="panel-title">Utilisateurs</h2>
-          <div className="panel-subtitle">Creation et activation des comptes applicatifs.</div>
         </div>
-        <button className="button" disabled={loading} type="button" onClick={onRefresh}>
-          <RefreshCcw size={17} />
-          Actualiser
-        </button>
+        <div className="panel-actions">
+          <button className="button icon-button" disabled={loading} type="button" onClick={onRefresh}>
+            <RefreshCcw size={17} />
+          </button>
+          <button className="button create-user-button" type="button" onClick={() => setCreateOpen((open) => !open)}>
+            <UserPlus size={17} />
+            Creer utilisateur
+          </button>
+        </div>
       </div>
 
-      <form className="admin-form" onSubmit={submit}>
-        <label className="field">
-          <span>Email</span>
-          <input value={email} onChange={(event) => setEmail(event.target.value)} />
-        </label>
-        <label className="field">
-          <span>Mot de passe temporaire</span>
-          <input
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </label>
-        <label className="field">
-          <span>Role</span>
-          <select value={role} onChange={(event) => setRole(event.target.value as "admin" | "user")}>
-            <option value="user">Utilisateur</option>
-            <option value="admin">Administrateur</option>
-          </select>
-        </label>
-        <button className="button primary" disabled={submitting} type="submit">
-          <UserPlus size={18} />
-          Creer
-        </button>
-      </form>
+      {createOpen ? (
+        <form className="admin-form" onSubmit={submit}>
+          <label className="field">
+            <span>Email</span>
+            <input value={email} onChange={(event) => setEmail(event.target.value)} />
+          </label>
+          <label className="field">
+            <span>Mot de passe temporaire</span>
+            <input
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span>Role</span>
+            <select value={role} onChange={(event) => setRole(event.target.value as "admin" | "user")}>
+              <option value="user">Utilisateur</option>
+              <option value="admin">Administrateur</option>
+            </select>
+          </label>
+          <button className="button primary" disabled={submitting} type="submit">
+            <UserPlus size={18} />
+            Creer
+          </button>
+        </form>
+      ) : null}
 
       {formError ? <div className="notice inline-notice">{formError}</div> : null}
       {error ? <div className="notice inline-notice">{error}</div> : null}
@@ -275,9 +324,7 @@ function AdminUsersPanel({
                 <th>Email</th>
                 <th>Role</th>
                 <th>Statut</th>
-                <th>Cree par</th>
-                <th>Creation</th>
-                <th>Nouveau mot de passe</th>
+                <th>Derniere connexion</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -292,47 +339,54 @@ function AdminUsersPanel({
                     </span>
                   </td>
                   <td>
-                    <span className={`state-badge ${user.active ? "active" : ""}`}>
+                    <span className={`state-badge ${user.active ? "active" : "inactive"}`}>
                       {user.active ? "Actif" : "Inactif"}
                     </span>
                   </td>
-                  <td>{user.createdBy}</td>
                   <td>{user.createdAt}</td>
-                  <td>
-                    {user.source === "secret" ? (
-                      <span className="muted">Gere via Cloudflare</span>
-                    ) : (
-                      <input
-                        className="password-reset-input"
-                        placeholder="8 caracteres min."
-                        type="password"
-                        value={passwordDrafts[user.id] ?? ""}
-                        onChange={(event) =>
-                          setPasswordDrafts((current) => ({
-                            ...current,
-                            [user.id]: event.target.value,
-                          }))
-                        }
-                      />
-                    )}
-                  </td>
                   <td>
                     {user.source === "secret" ? (
                       <span className="muted">Secret Cloudflare</span>
                     ) : (
-                      <div className="row-actions">
+                      <div className="row-actions user-row-actions">
+                        <button className="button" type="button" onClick={() => onToggleUser(user)}>
+                          <Power size={16} />
+                          {user.active ? "Desactiver" : "Activer"}
+                        </button>
+                        <button
+                          className="button password-trigger"
+                          type="button"
+                          onClick={() => setPasswordUserId((current) => (current === user.id ? "" : user.id))}
+                        >
+                          <KeyRound size={16} />
+                          Nouveau mot de passe
+                        </button>
+                        {passwordUserId === user.id ? (
+                          <input
+                            aria-label={`Nouveau mot de passe pour ${user.email}`}
+                            className="password-reset-input"
+                            placeholder="8 caracteres min."
+                            type="password"
+                            value={passwordDrafts[user.id] ?? ""}
+                            onChange={(event) =>
+                              setPasswordDrafts((current) => ({
+                                ...current,
+                                [user.id]: event.target.value,
+                              }))
+                            }
+                          />
+                        ) : null}
                         <button
                           className="button"
                           disabled={updatingUserId === user.id}
                           type="button"
                           onClick={() => submitPassword(user)}
                         >
-                          <KeyRound size={16} />
+                          <PencilLine size={16} />
                           Modifier MDP
                         </button>
-                        <button className="button" type="button" onClick={() => onToggleUser(user)}>
-                          <Power size={16} />
-                          {user.active ? "Desactiver" : "Activer"}
+                        <button className="button icon-button" type="button">
+                          <MoreVertical size={17} />
                         </button>
                       </div>
                     )}
@@ -366,6 +420,9 @@ export default function App() {
   const [controleur, setControleur] = useState("");
   const [statut, setStatut] = useState(statuts[0]);
   const [temoin, setTemoin] = useState("");
+  const [openingTime, setOpeningTime] = useState("08:30");
+  const [closingTime, setClosingTime] = useState("23:15");
+  const [cashEntries, setCashEntries] = useState(0);
   const [commentaire, setCommentaire] = useState("");
   const [cible, setCible] = useState(1800);
   const [billets, setBillets] = useState(emptyQuantities(VALEURS_BILLETS));
@@ -557,36 +614,46 @@ export default function App() {
     <div className="app-shell">
       <header className="topbar">
         <div className="brand">
-          <div className="brand-mark">KFC</div>
+          <div className="brand-word">KFC</div>
+          <div className="brand-separator" />
+          <button className="nav-icon-button" type="button">
+            <Menu size={22} />
+          </button>
           <div className="brand-title">Controle Coffre</div>
         </div>
         <div className="topbar-controls">
-          <label className="field">
-            <span>Restaurant</span>
+          <label className="toolbar-field restaurant-field">
+            <MapPin size={18} />
             <input value={restaurant} onChange={(event) => setRestaurant(event.target.value)} />
+            <ChevronDown size={16} />
           </label>
-          <label className="field">
-            <span>Date du controle</span>
+          <label className="toolbar-field">
+            <CalendarDays size={18} />
             <input
               type="date"
               value={auditDate}
               onChange={(event) => setAuditDate(event.target.value)}
             />
+            <ChevronDown size={16} />
           </label>
-          <label className="field">
-            <span>Cible</span>
+          <div className="target-chip">
+            <span>Cible du jour</span>
             <NumberInput step={100} value={cible} onChange={setCible} />
-          </label>
+          </div>
         </div>
         <div className="user-chip">
+          <button className="bell-button" type="button">
+            <Bell size={20} />
+            <span>3</span>
+          </button>
           <div className="avatar">
             <UserRound size={18} />
           </div>
           <div>
             <strong>{session.role === "admin" ? "Admin" : "Utilisateur"}</strong>
-            <div>{session.email}</div>
+            <div>{session.role === "admin" ? "Administrateur" : session.email}</div>
           </div>
-          <button className="button" type="button" onClick={signOut}>
+          <button className="nav-icon-button" type="button" onClick={signOut}>
             <LogOut size={17} />
           </button>
         </div>
@@ -594,49 +661,41 @@ export default function App() {
 
       <main className="page">
         <div className="workspace">
-          <section className="panel">
-            <div className="panel-header">
-              <h1 className="panel-title">Especes coffre</h1>
-            </div>
-            <div className="money-grid">
-              <DenominationTable
-                quantities={billets}
-                quantityLabel="QUANTITE"
-                title="Billets"
-                values={VALEURS_BILLETS}
-                onChange={(denomination, value) => setQuantity(setBillets, denomination, value)}
-              />
-              <DenominationTable
-                quantities={rouleaux}
-                quantityLabel="NB ROUL."
-                title="Rouleaux"
-                values={VALEURS_ROULEAUX}
-                onChange={(denomination, value) => setQuantity(setRouleaux, denomination, value)}
-              />
-              <DenominationTable
-                quantities={pieces}
-                quantityLabel="QUANTITE"
-                title="Pieces en vrac"
-                values={VALEURS_PIECES}
-                onChange={(denomination, value) => setQuantity(setPieces, denomination, value)}
-              />
-            </div>
-          </section>
+          <DenominationsPanel
+            billets={billets}
+            pieces={pieces}
+            rouleaux={rouleaux}
+            onBilletChange={(denomination, value) => setQuantity(setBillets, denomination, value)}
+            onPieceChange={(denomination, value) => setQuantity(setPieces, denomination, value)}
+            onRouleauChange={(denomination, value) => setQuantity(setRouleaux, denomination, value)}
+          />
 
           <aside className="side-stack">
             <section className="panel side-panel">
               <h2 className="section-title">Informations</h2>
               <label className="field">
-                <span>Controleur</span>
+                <span>Responsable de caisse</span>
                 <input value={controleur} onChange={(event) => setControleur(event.target.value)} />
               </label>
               <label className="field">
-                <span>Statut</span>
+                <span>Fonction</span>
                 <select value={statut} onChange={(event) => setStatut(event.target.value)}>
                   {statuts.map((item) => (
                     <option key={item}>{item}</option>
                   ))}
                 </select>
+              </label>
+              <label className="field">
+                <span>Ouverture du coffre</span>
+                <input type="time" value={openingTime} onChange={(event) => setOpeningTime(event.target.value)} />
+              </label>
+              <label className="field">
+                <span>Fermeture du coffre</span>
+                <input type="time" value={closingTime} onChange={(event) => setClosingTime(event.target.value)} />
+              </label>
+              <label className="field">
+                <span>Nombre d'entrees caisse</span>
+                <NumberInput value={cashEntries} onChange={setCashEntries} />
               </label>
               <label className="field">
                 <span>Temoin</span>
@@ -653,28 +712,34 @@ export default function App() {
 
             <section className="panel side-panel">
               <h2 className="section-title">Petite Caisse</h2>
-              <div className="line-input">
-                <label>Especes</label>
-                <NumberInput
-                  step={5}
-                  value={petiteCaisseEspeces}
-                  onChange={setPetiteCaisseEspeces}
-                />
-              </div>
-              {factures.map((facture, index) => (
-                <div className="line-input" key={index}>
-                  <label>Facture {index + 1}</label>
+              <div className="amount-line">
+                <label>Montant constate</label>
+                <div className="currency-input">
                   <NumberInput
-                    step={1}
-                    value={facture}
-                    onChange={(value) =>
-                      setFactures((current) =>
-                        current.map((item, itemIndex) => (itemIndex === index ? value : item)),
-                      )
-                    }
+                    step={5}
+                    value={petiteCaisseEspeces}
+                    onChange={setPetiteCaisseEspeces}
                   />
+                  <span>EUR</span>
                 </div>
-              ))}
+              </div>
+              <details className="sub-details">
+                <summary>Factures</summary>
+                {factures.map((facture, index) => (
+                  <div className="line-input compact-line" key={index}>
+                    <label>Facture {index + 1}</label>
+                    <NumberInput
+                      step={1}
+                      value={facture}
+                      onChange={(value) =>
+                        setFactures((current) =>
+                          current.map((item, itemIndex) => (itemIndex === index ? value : item)),
+                        )
+                      }
+                    />
+                  </div>
+                ))}
+              </details>
               <div className="side-total">
                 <span>Total Petite Caisse</span>
                 <strong>{money(totals.petiteCaisse)}</strong>
@@ -683,21 +748,44 @@ export default function App() {
 
             <section className="panel side-panel">
               <h2 className="section-title">Caissons</h2>
-              <div className="line-input">
-                <label>Caissons 60 EUR</label>
-                <NumberInput value={caissons60} onChange={setCaissons60} />
-              </div>
-              <div className="line-input">
-                <label>Caissons 80 EUR</label>
-                <NumberInput value={caissons80} onChange={setCaissons80} />
-              </div>
-              <div className="line-input">
-                <label>Caissons 100 EUR</label>
-                <NumberInput value={caissons100} onChange={setCaissons100} />
-              </div>
-              <div className="line-input">
-                <label>Montant libre</label>
-                <NumberInput step={10} value={caissonLibre} onChange={setCaissonLibre} />
+              <div className="mini-table">
+                <div className="mini-row mini-head">
+                  <span>Caisson</span>
+                  <span>Montant constate</span>
+                  <span>Commentaire</span>
+                </div>
+                <div className="mini-row">
+                  <span>Caisson 60</span>
+                  <div className="currency-input">
+                    <NumberInput value={caissons60} onChange={setCaissons60} />
+                    <span>u</span>
+                  </div>
+                  <input placeholder="Optionnel" />
+                </div>
+                <div className="mini-row">
+                  <span>Caisson 80</span>
+                  <div className="currency-input">
+                    <NumberInput value={caissons80} onChange={setCaissons80} />
+                    <span>u</span>
+                  </div>
+                  <input placeholder="Optionnel" />
+                </div>
+                <div className="mini-row">
+                  <span>Caisson 100</span>
+                  <div className="currency-input">
+                    <NumberInput value={caissons100} onChange={setCaissons100} />
+                    <span>u</span>
+                  </div>
+                  <input placeholder="Optionnel" />
+                </div>
+                <div className="mini-row">
+                  <span>Montant libre</span>
+                  <div className="currency-input">
+                    <NumberInput step={10} value={caissonLibre} onChange={setCaissonLibre} />
+                    <span>EUR</span>
+                  </div>
+                  <input placeholder="Optionnel" />
+                </div>
               </div>
               <div className="side-total">
                 <span>Total Caissons</span>
@@ -708,26 +796,37 @@ export default function App() {
         </div>
 
         <section className="summary-bar">
-          <div>
-            <div className="metric-label">TOTAL CONSTATE</div>
-            <div className="metric-value">{money(totals.constate)}</div>
-          </div>
-          <div>
-            <div className="metric-label">CIBLE</div>
-            <div className="metric-value">{money(cible)}</div>
-          </div>
-          <div>
-            <div className="metric-label">ECART</div>
-            <div className={`metric-value ${totals.ecart >= 0 ? "positive" : "negative"}`}>
-              {money(totals.ecart)}
+          <div className="metric-card">
+            <Calculator size={30} />
+            <div>
+              <div className="metric-label">Total constate</div>
+              <div className="metric-value">{money(totals.constate)}</div>
             </div>
           </div>
-          <div>
-            <div className="metric-label">STATUT</div>
-            <span className={`status-pill ${isBalanced ? "" : "warning"}`}>
-              <Check size={16} />
-              {isBalanced ? "EQUILIBRE" : "ECART"}
-            </span>
+          <div className="metric-card">
+            <Target size={32} />
+            <div>
+              <div className="metric-label">Cible</div>
+              <div className="metric-value">{money(cible)}</div>
+            </div>
+          </div>
+          <div className="metric-card">
+            <ArrowLeftRight size={30} />
+            <div>
+              <div className="metric-label">Ecart</div>
+              <div className={`metric-value ${totals.ecart >= 0 ? "positive" : "negative"}`}>
+                {money(totals.ecart)}
+              </div>
+            </div>
+          </div>
+          <div className="metric-card status-card">
+            <ClipboardList size={31} />
+            <div>
+              <div className="metric-label">Statut</div>
+              <span className={`status-pill ${isBalanced ? "" : "warning"}`}>
+                {isBalanced ? "Valide" : totals.ecart < 0 ? "Ecart negatif" : "Ecart positif"}
+              </span>
+            </div>
           </div>
           <div className="actions">
             <button className="button primary" type="button" onClick={persistAudit}>
@@ -747,87 +846,88 @@ export default function App() {
         {message ? <div className={message.includes("obligatoires") ? "notice" : "toast"}>{message}</div> : null}
 
         {session.role === "admin" ? (
-          <section className="panel history">
-            <div className="history-header">
-              <div>
-                <h2 className="panel-title">Historique des controles</h2>
-                <div className="panel-subtitle">
-                  {audits.length} controle{audits.length > 1 ? "s" : ""} enregistre
-                  {audits.length > 1 ? "s" : ""}
+          <div className="admin-dashboard-grid">
+            <section className="panel history bottom-panel">
+              <div className="panel-header">
+                <div>
+                  <h2 className="panel-title">Historique des controles</h2>
                 </div>
+                <button className="button icon-button" disabled={auditsLoading} type="button" onClick={refreshAudits}>
+                  <RefreshCcw size={17} />
+                </button>
               </div>
-              <button className="button" disabled={auditsLoading} type="button" onClick={refreshAudits}>
-                <RefreshCcw size={17} />
-                Actualiser
-              </button>
-            </div>
-            {auditsError ? <div className="notice inline-notice">{auditsError}</div> : null}
-            <div className="table-wrap">
-              {audits.length ? (
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Date controle</th>
-                      <th>Enregistre le</th>
-                      <th>Restaurant</th>
-                      <th>Temoin</th>
-                      <th>Cible</th>
-                      <th>Total constate</th>
-                      <th>Ecart</th>
-                      <th>Controle par</th>
-                      <th>Compte</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {audits.map((audit) => (
-                      <tr key={audit.id}>
-                        <td>{audit.auditDate}</td>
-                        <td>{audit.createdAt}</td>
-                        <td>{audit.restaurant}</td>
-                        <td>{audit.temoin}</td>
-                        <td>{money(audit.cible)}</td>
-                        <td>{money(audit.totals.constate)}</td>
-                        <td className={audit.totals.ecart >= 0 ? "positive" : "negative"}>
-                          {money(audit.totals.ecart)}
-                        </td>
-                        <td>{audit.controleur}</td>
-                        <td>{audit.createdBy}</td>
-                        <td>
-                          <button className="button" type="button" onClick={() => window.print()}>
-                            <Eye size={16} />
-                          </button>
-                          <button
-                            className="button danger"
-                            type="button"
-                            onClick={() => removeAudit(audit.id)}
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </td>
+              {auditsError ? <div className="notice inline-notice">{auditsError}</div> : null}
+              <div className="table-wrap">
+                {audits.length ? (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Responsable</th>
+                        <th>Total constate</th>
+                        <th>Cible</th>
+                        <th>Ecart</th>
+                        <th>Statut</th>
+                        <th>Action</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : (
-                <div className="empty-state">
-                  {auditsLoading ? "Chargement de l'historique..." : "Aucun controle sauvegarde pour le moment."}
-                </div>
-              )}
-            </div>
-          </section>
-        ) : null}
+                    </thead>
+                    <tbody>
+                      {audits.map((audit) => {
+                        const balancedAudit = Math.abs(audit.totals.ecart) < 0.01;
+                        return (
+                          <tr key={audit.id}>
+                            <td>{audit.createdAt}</td>
+                            <td>{audit.controleur || audit.createdBy}</td>
+                            <td>{money(audit.totals.constate)}</td>
+                            <td>{money(audit.cible)}</td>
+                            <td className={audit.totals.ecart >= 0 ? "positive" : "negative"}>
+                              {money(audit.totals.ecart)}
+                            </td>
+                            <td>
+                              <span className={`state-badge ${balancedAudit ? "active" : "warning"}`}>
+                                {balancedAudit ? "Valide" : "Ecart"}
+                              </span>
+                            </td>
+                            <td>
+                              <div className="row-actions">
+                                <button className="button icon-button" type="button" onClick={() => window.print()}>
+                                  <Eye size={16} />
+                                </button>
+                                <button className="button icon-button" type="button" onClick={() => window.print()}>
+                                  <Download size={16} />
+                                </button>
+                                <button
+                                  className="button icon-button danger"
+                                  type="button"
+                                  onClick={() => removeAudit(audit.id)}
+                                >
+                                  <Trash2 size={16} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                ) : (
+                  <div className="empty-state">
+                    {auditsLoading ? "Chargement de l'historique..." : "Aucun controle sauvegarde pour le moment."}
+                  </div>
+                )}
+              </div>
+            </section>
 
-        {session.role === "admin" ? (
-          <AdminUsersPanel
-            error={usersError}
-            loading={usersLoading}
-            users={users}
-            onCreateUser={createUser}
-            onChangePassword={changeUserPassword}
-            onRefresh={refreshUsers}
-            onToggleUser={toggleUser}
-          />
+            <AdminUsersPanel
+              error={usersError}
+              loading={usersLoading}
+              users={users}
+              onCreateUser={createUser}
+              onChangePassword={changeUserPassword}
+              onRefresh={refreshUsers}
+              onToggleUser={toggleUser}
+            />
+          </div>
         ) : null}
       </main>
     </div>
