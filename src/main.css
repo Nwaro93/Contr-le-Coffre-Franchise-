@@ -205,14 +205,20 @@ button {
   top: 3px;
   right: 3px;
   display: grid;
-  width: 18px;
+  min-width: 18px;
   height: 18px;
   place-items: center;
   border-radius: 999px;
+  padding: 0 5px;
   color: #fff;
   background: var(--accent);
   font-size: 10px;
   font-weight: 900;
+}
+
+.bell-button.is-clear span {
+  color: #6b7280;
+  background: #e5e7eb;
 }
 
 .user-chip {

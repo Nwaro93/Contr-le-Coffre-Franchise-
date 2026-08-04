@@ -609,6 +609,13 @@ export default function App() {
   }
 
   const isBalanced = Math.abs(totals.ecart) < 0.01;
+  const deviationAuditCount =
+    session.role === "admin"
+      ? audits.reduce((count, audit) => count + (Math.abs(audit.totals.ecart) > 5 ? 1 : 0), 0)
+      : 0;
+  const deviationAuditLabel = `${deviationAuditCount} controle${
+    deviationAuditCount > 1 ? "s" : ""
+  } avec un ecart superieur a 5 euros`;
 
   return (
     <div className="app-shell">
@@ -642,9 +649,14 @@ export default function App() {
           </div>
         </div>
         <div className="user-chip">
-          <button className="bell-button" type="button">
+          <button
+            aria-label={deviationAuditLabel}
+            className={`bell-button ${deviationAuditCount > 0 ? "has-alerts" : "is-clear"}`}
+            title={deviationAuditLabel}
+            type="button"
+          >
             <Bell size={20} />
-            <span>3</span>
+            <span>{deviationAuditCount}</span>
           </button>
           <div className="avatar">
             <UserRound size={18} />
